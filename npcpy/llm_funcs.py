@@ -1643,6 +1643,13 @@ EXTRACT facts containing specific technical substance:
 """
 
 
+def _json_list(response, key):
+    """Return the list under key in a JSON response, or [] if the model didn't return one."""
+    data = response.get("response")
+    items = data.get(key) if isinstance(data, dict) else None
+    return items if isinstance(items, list) else []
+
+
 def get_facts(content_text,
               model=None,
               provider=None,
@@ -1755,30 +1762,19 @@ def get_facts(content_text,
                                 format="json",
                                 context=full_context,
                                 **kwargs)
-    try:
-    
-        if len(response.get("response", {}).get("facts", [])) == 0 and attempt_number < n_attempts:
-            print(f"  Attempt {attempt_number} to extract facts yielded no results. Retrying...")
-            return get_facts(content_text,
-                             model=model,
-                             provider=provider,
-                             npc=npc,
-                             context=full_context,
-                             attempt_number=attempt_number+1,
-                             n_attempts=n_attempts,
-                             rules=rules,
-                             **kwargs)
-    except AttributeError:
+    new_facts = _json_list(response, "facts")
+    if not new_facts and attempt_number < n_attempts:
+        print(f"  Attempt {attempt_number} to extract facts yielded no results. Retrying...")
         return get_facts(content_text,
-                 model=model,
-                 provider=provider,
-                 npc=npc,
-                 context=full_context,
-                 attempt_number=attempt_number+1,
-                 n_attempts=n_attempts,
-                 rules=rules,
-                 **kwargs)
-    return response["response"].get("facts", [])
+                         model=model,
+                         provider=provider,
+                         npc=npc,
+                         context=context,
+                         attempt_number=attempt_number+1,
+                         n_attempts=n_attempts,
+                         rules=rules,
+                         **kwargs)
+    return new_facts
 
         
 
@@ -1829,17 +1825,18 @@ def zoom_in(facts,
                                 npc=npc,
                                 **kwargs)
 
-    facts =  response.get("response", {}).get("implied_facts", [])
-    if len(facts) == 0:
+    implied_facts = _json_list(response, "implied_facts")
+    if not implied_facts and attempt_number < n_attempts:
         return zoom_in(valid_facts, 
                        model=model, 
                        provider=provider, 
                        npc=npc,
                        context=context,
                        attempt_number=attempt_number+1,
-                       n_tries=n_attempts,
+                       n_attempts=n_attempts,
                        **kwargs)
-    return facts
+    return implied_facts
+
 def generate_groups(facts, 
                     model=None,
                     provider=None,
